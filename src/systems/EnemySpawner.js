@@ -112,6 +112,12 @@ export class EnemySpawner {
         console.log('EnemySpawner reset');
     }
 
+    stop() {
+        this.spawnTimer = 0;
+        this.spawnInterval = 9999; // Effectively stops spawning
+        console.log('EnemySpawner stopped');
+    }
+
     setScreenSize(width, height) {
         this.screenWidth = width;
         this.screenHeight = height;
