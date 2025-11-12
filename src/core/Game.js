@@ -336,7 +336,7 @@ export class Game {
     }
 
     handleInput(event, data) {
-        if (!this.gameState.isPlaying()) return;
+        if (!this.gameState.isPlaying() && !this.gameState.isBossBattle()) return;
 
         if (event === 'start') {
             // Record player's current position when touch starts
@@ -386,6 +386,11 @@ export class Game {
         this.app.ticker.add(() => this.gameLoop());
 
         console.log('Game started! Screen size:', this.app.screen.width, 'x', this.app.screen.height);
+
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('debug') === 'boss') {
+            this.startBossBattle();
+        }
     }
 
     gameLoop() {
@@ -1020,6 +1025,12 @@ export class Game {
 
     restart() {
         console.log('Restarting game...');
+
+        // Reset boss state
+        if (this.boss) {
+            this.boss.destroy();
+            this.boss = null;
+        }
 
         // Clear UI layer
         this.uiLayer.removeChildren();

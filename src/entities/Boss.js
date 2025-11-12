@@ -48,48 +48,63 @@ export class Boss {
     }
 
     createBossGraphics() {
-        // Main station body
+        // Main station body (smaller and more detailed)
         const body = new PIXI.Graphics();
-        body.beginFill(0x555566);
-        body.drawCircle(0, 0, 180);
+        body.beginFill(0x333344); // Darker base
+        body.lineStyle(2, 0x555566); // Subtle outline
+        body.drawCircle(0, 0, 120); // Reduced from 180
         body.endFill();
-        body.beginFill(0x333344);
-        body.drawCircle(0, 0, 140);
+        body.beginFill(0x222233);
+        body.drawCircle(0, 0, 90); // Reduced from 140
         body.endFill();
         this.container.addChild(body);
 
-        // Central core
+        // Central core (pulsing)
         const core = new PIXI.Graphics();
-        core.beginFill(0xff0000);
-        core.drawCircle(0, 0, 40);
+        core.beginFill(0xff4400); // More orange-red
+        core.drawCircle(0, 0, 25); // Reduced from 40
         core.endFill();
         this.container.addChild(core);
+        this.core = core; // Save for animation
 
-        // Weak spots (turrets)
+        // Weak spots (turrets, smaller and more distinct)
         const weakSpotPositions = [
-            { x: -150, y: 0 }, { x: 150, y: 0 },
-            { x: 0, y: -150 }, { x: 0, y: 150 }
+            { x: -100, y: 0 }, { x: 100, y: 0 },
+            { x: 0, y: -100 }, { x: 0, y: 100 }
         ];
 
         weakSpotPositions.forEach(pos => {
             const weakSpot = new BossComponent(100);
-            weakSpot.beginFill(0x00ff00);
-            weakSpot.drawCircle(pos.x, pos.y, 25);
+            weakSpot.beginFill(0x222233);
+            weakSpot.lineStyle(2, 0x00ffff); // Cyan outline
+            weakSpot.drawCircle(pos.x, pos.y, 20); // Reduced from 25
             weakSpot.endFill();
+
+            // Inner turret barrel
+            weakSpot.beginFill(0x00ff00);
+            weakSpot.drawCircle(pos.x, pos.y, 8);
+            weakSpot.endFill();
+
             this.container.addChild(weakSpot);
             this.weakSpots.push(weakSpot);
         });
 
-        // Ship bays
+        // Ship bays (more integrated design)
         const shipBayPositions = [
-            { x: -90, y: -90 }, { x: 90, y: -90 },
-            { x: -90, y: 90 }, { x: 90, y: 90 }
+            { x: -60, y: -60 }, { x: 60, y: -60 },
+            { x: -60, y: 60 }, { x: 60, y: 60 }
         ];
 
         shipBayPositions.forEach(pos => {
             const shipBay = new PIXI.Graphics();
             shipBay.beginFill(0x111122);
-            shipBay.drawRect(pos.x - 20, pos.y - 10, 40, 20);
+            shipBay.lineStyle(2, 0x444455);
+            // Angled design
+            shipBay.moveTo(pos.x - 20, pos.y - 15);
+            shipBay.lineTo(pos.x + 20, pos.y - 15);
+            shipBay.lineTo(pos.x + 15, pos.y + 15);
+            shipBay.lineTo(pos.x - 15, pos.y + 15);
+            shipBay.closePath();
             shipBay.endFill();
             this.container.addChild(shipBay);
             this.shipBays.push(shipBay);
@@ -117,6 +132,12 @@ export class Boss {
 
     update(deltaTime) {
         if (!this.isAlive || !this.introComplete) return;
+
+        // Pulse animation for the core
+        if (this.core) {
+            const scale = 1 + Math.sin(Date.now() * 0.005) * 0.1;
+            this.core.scale.set(scale);
+        }
 
         this.updateShield(deltaTime);
         this.spawnEnemies(deltaTime);
