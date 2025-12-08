@@ -9,6 +9,7 @@ import { EnemySpawner } from '../systems/EnemySpawner.js';
 import { ParticleSystem } from '../systems/ParticleSystem.js';
 import { ScreenShake } from '../systems/ScreenShake.js';
 import { GameStateManager, GameStates } from './GameState.js';
+import { Boss } from '../entities/Boss.js';
 
 export class Game {
     constructor(container) {
@@ -19,6 +20,7 @@ export class Game {
 
         // Game systems
         this.player = null;
+        this.boss = null;
         this.inputManager = null;
         this.collisionSystem = null;
         this.gameState = null;
@@ -46,6 +48,10 @@ export class Game {
         this.comboTimer = 0;
         this.comboTimeout = 2.0; // Seconds before combo resets
         this.comboText = null;
+
+        // Boss UI
+        this.bossHealthBar = null;
+        this.bossShieldBar = null;
 
         this.init();
     }
@@ -330,7 +336,7 @@ export class Game {
     }
 
     handleInput(event, data) {
-        if (!this.gameState.isPlaying()) return;
+        if (!this.gameState.isPlaying() && !this.gameState.isBossBattle()) return;
 
         if (event === 'start') {
             // Record player's current position when touch starts
@@ -362,6 +368,8 @@ export class Game {
 
         if (newState === GameStates.GAME_OVER) {
             this.showGameOver();
+        } else if (newState === GameStates.VICTORY) {
+            this.showVictory();
         }
     }
 
@@ -378,6 +386,11 @@ export class Game {
         this.app.ticker.add(() => this.gameLoop());
 
         console.log('Game started! Screen size:', this.app.screen.width, 'x', this.app.screen.height);
+
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('debug') === 'boss') {
+            this.startBossBattle();
+        }
     }
 
     gameLoop() {
@@ -391,7 +404,15 @@ export class Game {
     }
 
     update(deltaTime) {
-        if (!this.gameState.isPlaying()) return;
+        if (!this.gameState.isPlaying() && !this.gameState.isBossBattle()) return;
+
+        if (this.gameState.getScore() >= 5000 && !this.boss) {
+            this.startBossBattle();
+        }
+
+        if (this.gameState.isBossBattle() && this.boss && !this.boss.isAlive) {
+            this.gameState.setState(GameStates.VICTORY);
+        }
 
         // Update scrolling background
         this.updateBackground(deltaTime);
@@ -446,11 +467,30 @@ export class Game {
         // Check collisions
         this.checkCollisions();
 
+        if (this.gameState.isBossBattle() && this.boss) {
+            this.boss.update(deltaTime);
+        }
+
         // Clean up off-screen entities
         this.cleanupEntities();
 
         // Update UI
         this.updateUI();
+    }
+
+    startBossBattle() {
+        this.gameState.setState(GameStates.BOSS_BATTLE);
+        this.boss = new Boss(this.app, this.enemyPool, this.bulletPool, this.particleSystem);
+        this.gameLayer.addChild(this.boss.getSprite());
+        this.enemySpawner.stop();
+        this.createBossUI();
+    }
+
+    createBossUI() {
+        this.bossHealthBar = new PIXI.Graphics();
+        this.bossShieldBar = new PIXI.Graphics();
+        this.uiLayer.addChild(this.bossHealthBar);
+        this.uiLayer.addChild(this.bossShieldBar);
     }
 
     checkCollisions() {
@@ -650,6 +690,54 @@ export class Game {
             });
         });
 
+        if (this.gameState.isBossBattle() && this.boss && this.boss.isAlive) {
+            playerBullets.forEach(bullet => {
+                const bulletBounds = bullet.getBounds();
+
+                // Check shield collision first
+                if (this.boss.shieldActive) {
+                    const shieldBounds = {
+                        x: this.boss.container.x,
+                        y: this.boss.container.y,
+                        radius: 200
+                    };
+                    if (this.collisionSystem.checkCircleCollision(bulletBounds, shieldBounds)) {
+                        this.boss.takeDamage(10); // Damage the shield
+                        bullet.deactivate();
+                        return; // Bullet is destroyed, no further checks
+                    }
+                }
+
+                // Check collision with weak spots (only if shield is down)
+                if (!this.boss.shieldActive) {
+                    this.boss.weakSpots.forEach(ws => {
+                        if (ws.health > 0) {
+                            const globalWsPos = ws.getGlobalPosition();
+                            const wsBounds = {
+                                x: globalWsPos.x,
+                                y: globalWsPos.y,
+                                radius: 25 // Assuming a radius of 25 for weak spots
+                            };
+
+                            if (this.collisionSystem.checkCircleCollision(bulletBounds, wsBounds)) {
+                                this.boss.takeDamage(10, ws); // Damage specific weak spot
+                                bullet.deactivate();
+                            }
+                        }
+                    });
+                }
+            });
+
+            // Check player-boss collision
+            const bossBounds = {
+                x: this.boss.container.x,
+                y: this.boss.container.y,
+                radius: 180 // Boss main body radius
+            };
+            if (this.collisionSystem.checkCircleCollision(this.player.getBounds(), bossBounds)) {
+                this.player.takeDamage(1, this.particleSystem);
+            }
+        }
         // Check player-powerup collisions
         const activePowerUps = this.powerUpPool.getActivePowerUps();
         activePowerUps.forEach(powerup => {
@@ -772,6 +860,28 @@ export class Game {
         } else {
             this.weaponText.text = 'Weapon: Normal';
         }
+
+        if (this.gameState.isBossBattle() && this.boss) {
+            // Boss health bar
+            const healthPercent = this.boss.health / this.boss.maxHealth;
+            this.bossHealthBar.clear();
+            this.bossHealthBar.beginFill(0x888888);
+            this.bossHealthBar.drawRect(10, this.app.screen.height - 30, this.app.screen.width - 20, 20);
+            this.bossHealthBar.endFill();
+            this.bossHealthBar.beginFill(0xff0000);
+            this.bossHealthBar.drawRect(10, this.app.screen.height - 30, (this.app.screen.width - 20) * healthPercent, 20);
+            this.bossHealthBar.endFill();
+
+            // Boss shield bar
+            const shieldPercent = this.boss.shieldHealth / this.boss.maxShieldHealth;
+            this.bossShieldBar.clear();
+            this.bossShieldBar.beginFill(0x888888);
+            this.bossShieldBar.drawRect(10, this.app.screen.height - 60, this.app.screen.width - 20, 20);
+            this.bossShieldBar.endFill();
+            this.bossShieldBar.beginFill(0x00ffff);
+            this.bossShieldBar.drawRect(10, this.app.screen.height - 60, (this.app.screen.width - 20) * shieldPercent, 20);
+            this.bossShieldBar.endFill();
+        }
     }
 
     handlePlayerDeath() {
@@ -879,8 +989,48 @@ export class Game {
         this.inputManager.addListener(restartHandler);
     }
 
+    showVictory() {
+        const style = new PIXI.TextStyle({
+            fontFamily: 'Arial',
+            fontSize: 48,
+            fill: 0x00ff00,
+            align: 'center',
+            stroke: 0x000000,
+            strokeThickness: 4
+        });
+
+        const victoryText = new PIXI.Text('VICTORY!', style);
+        victoryText.anchor.set(0.5);
+        victoryText.x = this.app.screen.width / 2;
+        victoryText.y = this.app.screen.height / 2 - 50;
+
+        const finalScoreStyle = new PIXI.TextStyle({
+            fontFamily: 'Arial',
+            fontSize: 32,
+            fill: 0xffffff,
+            align: 'center'
+        });
+
+        const finalScoreText = new PIXI.Text(
+            `Final Score: ${this.gameState.getScore()}`,
+            finalScoreStyle
+        );
+        finalScoreText.anchor.set(0.5);
+        finalScoreText.x = this.app.screen.width / 2;
+        finalScoreText.y = this.app.screen.height / 2 + 20;
+
+        this.uiLayer.addChild(victoryText);
+        this.uiLayer.addChild(finalScoreText);
+    }
+
     restart() {
         console.log('Restarting game...');
+
+        // Reset boss state
+        if (this.boss) {
+            this.boss.destroy();
+            this.boss = null;
+        }
 
         // Clear UI layer
         this.uiLayer.removeChildren();

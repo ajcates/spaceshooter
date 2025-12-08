@@ -1,6 +1,8 @@
 export const GameStates = {
     PLAYING: 'playing',
+    BOSS_BATTLE: 'boss_battle',
     GAME_OVER: 'game_over',
+    VICTORY: 'victory',
     PAUSED: 'paused'
 };
 
@@ -26,6 +28,14 @@ export class GameStateManager {
 
     isPlaying() {
         return this.currentState === GameStates.PLAYING;
+    }
+
+    isBossBattle() {
+        return this.currentState === GameStates.BOSS_BATTLE;
+    }
+
+    isVictory() {
+        return this.currentState === GameStates.VICTORY;
     }
 
     isGameOver() {
